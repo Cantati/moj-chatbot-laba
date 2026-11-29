@@ -62,7 +62,7 @@ export default function UploadPage() {
       </header>
 
       {authenticated === null ? <p className="status" role="status">Sprawdzam sesję…</p> : !authenticated ? (
-        <p className="error" role="alert">Zaloguj się, aby dodawać dokumenty. <a href="/">Przejdź do logowania</a>.</p>
+        <p className="error" role="alert">Zaloguj się, aby dodawać dokumenty. <a href="/login">Przejdź do logowania</a>.</p>
       ) : (
         <form className="knowledge-form" onSubmit={handleSubmit}>
           <label htmlFor="knowledge-title">Tytuł</label>

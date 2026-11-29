@@ -1,13 +1,12 @@
-import { sessionCookie } from "../../../../lib/auth";
+import { createSupabaseServerClient } from "../../../../lib/supabase-auth";
 
 export async function POST() {
-  return Response.json(
-    { ok: true },
-    {
-      headers: {
-        "Set-Cookie": sessionCookie("", 0),
-        "Cache-Control": "no-store",
-      },
-    },
-  );
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { error } = await supabase.auth.signOut({ scope: "local" });
+    if (error) return Response.json({ error: "Nie udało się wylogować. Spróbuj ponownie." }, { status: 503 });
+    return Response.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
+  } catch {
+    return Response.json({ error: "Nie udało się wylogować. Spróbuj ponownie." }, { status: 503 });
+  }
 }

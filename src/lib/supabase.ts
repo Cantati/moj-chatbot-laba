@@ -1,4 +1,4 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import type { UserProfile, UserProfileFacts } from "./user-profile";
 
 export type RestoredConversationMessage = {
@@ -41,52 +41,6 @@ export function normalizeInt8Id(value: unknown): string {
 function normalizeMessageId(value: unknown): string {
   if (typeof value === "string" && value.trim()) return value;
   return normalizeInt8Id(value);
-}
-
-let serverClient: SupabaseClient | undefined;
-
-export function getSupabaseClient(): SupabaseClient {
-  if (serverClient) return serverClient;
-
-  const url = process.env.SUPABASE_URL?.trim();
-  const secretKey = process.env.SUPABASE_SECRET_KEY?.trim();
-  if (!url || !secretKey) {
-    if (process.env.NODE_ENV === "development") {
-      console.warn("[supabase-diagnostic]", JSON.stringify({
-        stage: "configuration",
-        supabaseUrlSet: Boolean(url),
-        supabaseSecretKeySet: Boolean(secretKey),
-      }));
-    }
-    throw new Error("Supabase configuration is missing.");
-  }
-
-  try {
-    serverClient = createClient(url, secretKey, {
-      auth: {
-        autoRefreshToken: false,
-        detectSessionInUrl: false,
-        persistSession: false,
-      },
-    });
-  } catch (error) {
-    if (process.env.NODE_ENV === "development") {
-      const value = error && typeof error === "object" ? error as { code?: unknown; status?: unknown; statusCode?: unknown } : {};
-      const code = typeof value.code === "string" && /^[A-Za-z0-9_-]{1,32}$/.test(value.code) ? value.code : undefined;
-      const status = typeof value.status === "number" && Number.isInteger(value.status)
-        ? value.status
-        : typeof value.statusCode === "number" && Number.isInteger(value.statusCode) ? value.statusCode : undefined;
-      console.warn("[supabase-diagnostic]", JSON.stringify({
-        stage: "client_initialization",
-        supabaseUrlSet: Boolean(url),
-        supabaseSecretKeySet: Boolean(secretKey),
-        ...(code ? { errorCode: code } : {}),
-        ...(status ? { httpStatus: status } : {}),
-      }));
-    }
-    throw error;
-  }
-  return serverClient;
 }
 
 export function serializeMessageContent(message: { parts: readonly unknown[] }): string {
@@ -133,13 +87,12 @@ function normalizeRestoredMessages(value: unknown): RestoredConversationMessage[
   });
 }
 
-export function createConversationRepository(client: ConversationDatabase) {
+export function createConversationRepository(client: ConversationDatabase, userId: string) {
   async function readUserProfile(): Promise<UserProfile | null> {
     const { data, error } = await client
       .from("user_profiles")
       .select("id,name,preferences")
-      .order("created_at", { ascending: true })
-      .limit(1)
+      .eq("user_id", userId)
       .maybeSingle();
     if (error) throw new Error("Supabase user profile read failed.");
     if (!data) return null;
@@ -163,7 +116,7 @@ export function createConversationRepository(client: ConversationDatabase) {
 
   async function writeUserProfile(current: UserProfile | null, name: string | null, preferences: Record<string, unknown>): Promise<UserProfile> {
     const query = current
-      ? client.from("user_profiles").update({ name, preferences }).eq("id", current.id)
+      ? client.from("user_profiles").update({ name, preferences }).eq("id", current.id).eq("user_id", userId)
       : client.from("user_profiles").insert({ name, preferences });
     const { data, error } = await query.select("id,name,preferences").single();
     if (error || !data) throw new Error("Supabase user profile write failed.");
@@ -246,6 +199,7 @@ export function createConversationRepository(client: ConversationDatabase) {
         const { data: conversation, error } = await client
           .from("conversations")
           .select("id")
+          .eq("user_id", userId)
           .order("created_at", { ascending: false })
           .limit(1)
           .maybeSingle();
@@ -258,6 +212,7 @@ export function createConversationRepository(client: ConversationDatabase) {
           .from("messages")
           .select("id,role,content")
           .eq("conversation_id", conversationId)
+          .eq("user_id", userId)
           .order("created_at", { ascending: true });
         if (messagesError) throw messagesError;
 
@@ -274,8 +229,8 @@ export function createConversationRepository(client: ConversationDatabase) {
             : typeof value.statusCode === "number" && Number.isInteger(value.statusCode) ? value.statusCode : undefined;
           console.warn("[supabase-diagnostic]", JSON.stringify({
             stage,
-            supabaseUrlSet: Boolean(process.env.SUPABASE_URL?.trim()),
-            supabaseSecretKeySet: Boolean(process.env.SUPABASE_SECRET_KEY?.trim()),
+            supabaseUrlSet: Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL?.trim()),
+            supabasePublishableKeySet: Boolean(process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim()),
             ...(code ? { errorCode: code } : {}),
             ...(status ? { httpStatus: status } : {}),
           }));
@@ -288,6 +243,7 @@ export function createConversationRepository(client: ConversationDatabase) {
       const { data: conversations, error } = await client
         .from("conversations")
         .select("id,created_at,title")
+        .eq("user_id", userId)
         .order("created_at", { ascending: false });
       if (error) throw new Error("Supabase conversation list read failed.");
       if (!Array.isArray(conversations)) throw new Error("Supabase returned an invalid conversation list.");
@@ -311,6 +267,7 @@ export function createConversationRepository(client: ConversationDatabase) {
         .from("messages")
         .select("conversation_id,role,content,created_at")
         .in("conversation_id", ids)
+        .eq("user_id", userId)
         .order("created_at", { ascending: true });
       if (messagesError) throw new Error("Supabase conversation history read failed.");
       if (!Array.isArray(messages)) throw new Error("Supabase returned invalid conversation history.");
@@ -342,6 +299,7 @@ export function createConversationRepository(client: ConversationDatabase) {
         .from("conversations")
         .select("id")
         .eq("id", normalizedId)
+        .eq("user_id", userId)
         .maybeSingle();
       if (error) throw new Error("Supabase conversation read failed.");
       if (!conversation) return null;
@@ -351,6 +309,7 @@ export function createConversationRepository(client: ConversationDatabase) {
         .from("messages")
         .select("id,role,content")
         .eq("conversation_id", conversationId)
+        .eq("user_id", userId)
         .order("created_at", { ascending: true });
       if (messagesError) throw new Error("Supabase message read failed.");
       return {
@@ -361,6 +320,15 @@ export function createConversationRepository(client: ConversationDatabase) {
 
     async saveMessage(conversationId: string, role: "user" | "assistant", message: { parts: readonly unknown[] }): Promise<void> {
       const normalizedConversationId = normalizeInt8Id(conversationId);
+      const { data: conversation, error: ownershipError } = await client
+        .from("conversations")
+        .select("id")
+        .eq("id", normalizedConversationId)
+        .eq("user_id", userId)
+        .maybeSingle();
+      if (ownershipError || !conversation) {
+        throw Object.assign(new Error("Conversation is not accessible to this user."), { code: "conversation_not_found" });
+      }
       const { error } = await client.from("messages").insert({
         conversation_id: normalizedConversationId,
         role,
@@ -369,36 +337,4 @@ export function createConversationRepository(client: ConversationDatabase) {
       if (error) throw new Error("Supabase message write failed.");
     },
   };
-}
-
-export async function createConversation() {
-  return createConversationRepository(getSupabaseClient()).createConversation();
-}
-
-export async function loadLatestConversation() {
-  return createConversationRepository(getSupabaseClient()).loadLatestConversation();
-}
-
-export async function listConversations() {
-  return createConversationRepository(getSupabaseClient()).listConversations();
-}
-
-export async function loadConversation(id: string) {
-  return createConversationRepository(getSupabaseClient()).loadConversation(id);
-}
-
-export async function loadUserProfile() {
-  return createConversationRepository(getSupabaseClient()).getUserProfile();
-}
-
-export async function saveUserProfile(facts: UserProfileFacts) {
-  return createConversationRepository(getSupabaseClient()).saveUserProfile(facts);
-}
-
-export async function saveConversationMessage(
-  conversationId: string,
-  role: "user" | "assistant",
-  message: { parts: readonly unknown[] },
-) {
-  return createConversationRepository(getSupabaseClient()).saveMessage(conversationId, role, message);
 }

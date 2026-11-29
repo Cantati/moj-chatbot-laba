@@ -1,12 +1,13 @@
 import { embedMany } from "ai";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
-import { requireActiveSession } from "../../../lib/auth";
+import { requireSupabaseUser } from "../../../lib/supabase-auth";
 import { createKnowledgeRepository } from "../../../lib/knowledge-base";
-import { getSupabaseClient, normalizeInt8Id } from "../../../lib/supabase";
+import { getKnowledgeBaseSupabaseClient } from "../../../lib/supabase-admin";
+import { normalizeInt8Id } from "../../../lib/supabase";
 
 export async function POST(request: Request) {
-  const unauthorized = requireActiveSession(request.headers.get("cookie"));
-  if (unauthorized) return unauthorized;
+  const user = await requireSupabaseUser(request);
+  if (user instanceof Response) return user;
 
   let body: unknown;
   try {
@@ -37,7 +38,7 @@ export async function POST(request: Request) {
     const openrouter = createOpenRouter({ apiKey });
     const embeddingModel = openrouter.textEmbeddingModel(embeddingModelId);
     const saved = await createKnowledgeRepository(
-      getSupabaseClient(),
+      getKnowledgeBaseSupabaseClient(),
       normalizeInt8Id,
       async (values) => (await embedMany({ model: embeddingModel, values })).embeddings,
     ).saveDocument(title, content);

@@ -1,14 +1,16 @@
 import { convertToModelMessages, embed, generateImage, generateText, isStepCount, Output, streamText, tool } from "ai";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import { z } from "zod";
-import { validSessionFromCookieHeader } from "../../../lib/auth";
+import { requireSupabaseUser } from "../../../lib/supabase-auth";
 import { createStudioNovaAnalysisErrorResponse } from "../../../lib/studio-nova-analysis-errors";
 import { validateChatRequestMessages } from "../../../lib/agent-chat-validation";
 import { cennikUslugInputSchema, pobierzCennikUslug } from "../../../lib/studio-nova-cennik";
 import { przygotowanieDoUslugiTool } from "../../../lib/studio-nova-przygotowanie";
 import { createWorkshopTools } from "../../../lib/workshop-tools";
 import { createKnowledgeSearchService, KNOWLEDGE_SEARCH_INSTRUCTIONS, reportKnowledgeSearchDiagnostic } from "../../../lib/knowledge-search";
-import { createConversationRepository, getSupabaseClient } from "../../../lib/supabase";
+import { createConversationRepository } from "../../../lib/supabase";
+import { getKnowledgeBaseSupabaseClient } from "../../../lib/supabase-admin";
+import { createSupabaseServerClient } from "../../../lib/supabase-auth";
 import { completeProfileInputFromLatestMessage, profileInstructions, rememberUserProfileInputSchema, validateExplicitProfileFacts } from "../../../lib/user-profile";
 import {
   STUDIO_NOVA_ANALYSIS_INSTRUCTIONS,
@@ -69,9 +71,8 @@ function summarizeToolResult(toolName: string, output: unknown) {
 }
 
 export async function POST(request: Request) {
-  if (!validSessionFromCookieHeader(request.headers.get("cookie"))) {
-    return Response.json({ error: "Zaloguj się ponownie, aby kontynuować." }, { status: 401 });
-  }
+  const user = await requireSupabaseUser(request);
+  if (user instanceof Response) return user;
 
   let body: unknown;
   try {
@@ -164,7 +165,9 @@ export async function POST(request: Request) {
   let conversationRepository: ReturnType<typeof createConversationRepository>;
   let userProfile: Awaited<ReturnType<ReturnType<typeof createConversationRepository>["getUserProfile"]>>;
   try {
-    conversationRepository = createConversationRepository(getSupabaseClient());
+    conversationRepository = createConversationRepository(await createSupabaseServerClient(), user.id);
+    const ownedConversation = await conversationRepository.loadConversation(conversationId.data);
+    if (!ownedConversation) return Response.json({ error: "Nie znaleziono tej rozmowy." }, { status: 404 });
     userProfile = await conversationRepository.getUserProfile();
     await conversationRepository.saveMessage(conversationId.data, "user", userMessage);
   } catch {
@@ -175,11 +178,12 @@ export async function POST(request: Request) {
     const openrouter = createOpenRouter({ apiKey });
     const workshopTools = createWorkshopTools({
       modelId,
+      userId: user.id,
       environment: {
         openrouterApiKey: Boolean(process.env.OPENROUTER_API_KEY?.trim()),
         openrouterModel: Boolean(process.env.OPENROUTER_MODEL?.trim()),
-        chatPassword: Boolean(process.env.CHAT_PASSWORD?.length),
-        sessionSecret: Boolean(process.env.SESSION_SECRET?.trim() && Buffer.byteLength(process.env.SESSION_SECRET.trim()) >= 32),
+        supabaseUrl: Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL),
+        supabasePublishableKey: Boolean(process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY),
       },
     });
     let responseModelId: string | undefined;
@@ -195,9 +199,9 @@ export async function POST(request: Request) {
           reportKnowledgeSearchDiagnostic("konfiguracja", false, { code: "MISSING_EMBEDDING_MODEL" });
           return { error: "Wyszukiwanie bazy wiedzy nie jest skonfigurowane." };
         }
-        let supabase: ReturnType<typeof getSupabaseClient>;
+        let supabase: ReturnType<typeof getKnowledgeBaseSupabaseClient>;
         try {
-          supabase = getSupabaseClient();
+          supabase = getKnowledgeBaseSupabaseClient();
         } catch (error) {
           reportKnowledgeSearchDiagnostic("konfiguracja", false, error);
           return { error: "Wyszukiwanie bazy wiedzy nie jest skonfigurowane." };

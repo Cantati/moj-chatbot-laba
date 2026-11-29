@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { requireActiveSession } from "../../../lib/auth";
-import { createConversationRepository, getSupabaseClient } from "../../../lib/supabase";
+import { createSupabaseServerClient, requireSupabaseUser } from "../../../lib/supabase-auth";
+import { createConversationRepository } from "../../../lib/supabase";
 import { isSafeProfileEntryValue } from "../../../lib/user-profile";
 
 const preferenceKeySchema = z.string().trim().min(1).max(64).regex(/^[A-Za-z][A-Za-z0-9_-]*$/);
@@ -14,11 +14,11 @@ function jsonProfile(profile: unknown, status = 200) {
 }
 
 export async function GET(request: Request) {
-  const unauthorized = requireActiveSession(request.headers.get("cookie"));
-  if (unauthorized) return unauthorized;
+  const user = await requireSupabaseUser(request);
+  if (user instanceof Response) return user;
 
   try {
-    const profile = await createConversationRepository(getSupabaseClient()).getUserProfile();
+    const profile = await createConversationRepository(await createSupabaseServerClient(), user.id).getUserProfile();
     return jsonProfile(profile);
   } catch {
     return Response.json({ error: "Nie udało się wczytać profilu." }, { status: 503, headers: { "Cache-Control": "no-store" } });
@@ -26,8 +26,8 @@ export async function GET(request: Request) {
 }
 
 export async function PATCH(request: Request) {
-  const unauthorized = requireActiveSession(request.headers.get("cookie"));
-  if (unauthorized) return unauthorized;
+  const user = await requireSupabaseUser(request);
+  if (user instanceof Response) return user;
 
   let body: unknown;
   try {
@@ -42,7 +42,7 @@ export async function PATCH(request: Request) {
   }
 
   try {
-    const repository = createConversationRepository(getSupabaseClient());
+    const repository = createConversationRepository(await createSupabaseServerClient(), user.id);
     if (parsed.data.action === "name") {
       return jsonProfile(await repository.updateUserProfileName(parsed.data.value));
     }
@@ -61,8 +61,8 @@ export async function PATCH(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const unauthorized = requireActiveSession(request.headers.get("cookie"));
-  if (unauthorized) return unauthorized;
+  const user = await requireSupabaseUser(request);
+  if (user instanceof Response) return user;
 
   const url = new URL(request.url);
   const nameEntry = url.searchParams.get("entry") === "name";
@@ -75,7 +75,7 @@ export async function DELETE(request: Request) {
     return Response.json({ error: "Nieprawidłowy wpis profilu." }, { status: 400 });
   }
   try {
-    const repository = createConversationRepository(getSupabaseClient());
+    const repository = createConversationRepository(await createSupabaseServerClient(), user.id);
     if (nameEntry) return jsonProfile(await repository.deleteUserProfileEntry("name"));
     if (key === null) return jsonProfile(await repository.clearUserProfile());
     if (!preferenceKeySchema.safeParse(key).success || !isSafeProfileEntryValue(key)) {

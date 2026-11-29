@@ -7,7 +7,7 @@ import { readDashboardGeography } from "./dashboard-geography.ts";
 const jsonResponse = (body, status = 200) => new Response(JSON.stringify(body), { status });
 const options = {
   modelId: "offline-test/model",
-  environment: { openrouterApiKey: false, openrouterModel: false, chatPassword: false, sessionSecret: false },
+  environment: { openrouterApiKey: false, openrouterModel: false, supabaseUrl: false, supabasePublishableKey: false },
   now: () => new Date("2026-11-23T11:15:00.000Z"),
 };
 

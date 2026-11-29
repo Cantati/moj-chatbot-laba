@@ -1,7 +1,7 @@
 import { generateText } from "ai";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import { z } from "zod";
-import { validSessionFromCookieHeader } from "../../../lib/auth";
+import { requireSupabaseUser } from "../../../lib/supabase-auth";
 import { createDashboardSummaryPrompt, loadDashboardData } from "../../../lib/dashboard-execution";
 import { readDashboardGeography } from "../../../lib/dashboard-geography";
 import { isCompleteTravelSummary, withDashboardSummaryReasoning } from "../../../lib/dashboard-summary";
@@ -39,9 +39,8 @@ function diagnosticTokenCount(value: unknown): number | "unavailable" {
 }
 
 export async function POST(request: Request) {
-  if (!validSessionFromCookieHeader(request.headers.get("cookie"))) {
-    return Response.json({ error: "Zaloguj się ponownie, aby kontynuować." }, { status: 401 });
-  }
+  const user = await requireSupabaseUser(request);
+  if (user instanceof Response) return user;
 
   let body: unknown;
   try { body = await request.json(); } catch { return Response.json({ error: "Nieprawidłowe żądanie." }, { status: 400 }); }
@@ -52,10 +51,11 @@ export async function POST(request: Request) {
   const modelId = process.env.OPENROUTER_MODEL?.trim();
   const tools = createWorkshopTools({
     modelId: modelId || "unconfigured",
+    userId: user.id,
     environment: {
       openrouterApiKey: Boolean(apiKey), openrouterModel: Boolean(modelId),
-      chatPassword: Boolean(process.env.CHAT_PASSWORD?.length),
-      sessionSecret: Boolean(process.env.SESSION_SECRET?.trim() && Buffer.byteLength(process.env.SESSION_SECRET.trim()) >= 32),
+      supabaseUrl: Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL),
+      supabasePublishableKey: Boolean(process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY),
     },
   });
   const { city, date } = parsed.data;

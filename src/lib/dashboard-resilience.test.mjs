@@ -10,7 +10,7 @@ test("keeps the other dashboard cards and summary input when NBP returns 503", a
   const requestedHosts = [];
   const tools = createWorkshopTools({
     modelId: "offline-test/model",
-    environment: { openrouterApiKey: false, openrouterModel: false, chatPassword: false, sessionSecret: false },
+    environment: { openrouterApiKey: false, openrouterModel: false, supabaseUrl: false, supabasePublishableKey: false },
     now: () => new Date("2026-11-23T11:15:00.000Z"),
     fetchImpl: async (input) => {
       const url = new URL(input.toString());

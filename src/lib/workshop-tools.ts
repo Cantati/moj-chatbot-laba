@@ -3,14 +3,15 @@ import { z } from "zod";
 
 type WorkshopToolOptions = {
   modelId: string;
-  environment: { openrouterApiKey: boolean; openrouterModel: boolean; chatPassword: boolean; sessionSecret: boolean };
+  userId?: string;
+  environment: { openrouterApiKey: boolean; openrouterModel: boolean; supabaseUrl: boolean; supabasePublishableKey: boolean };
   fetchImpl?: typeof fetch;
   now?: () => Date;
 };
 type SavedNote = { id: number; text: string; savedAt: string };
-const memory = globalThis as typeof globalThis & { __labaAgentNotes?: SavedNote[]; __labaAgentNextNoteId?: number };
-memory.__labaAgentNotes ??= [];
-memory.__labaAgentNextNoteId ??= 1;
+type UserNotes = { notes: SavedNote[]; nextId: number };
+const memory = globalThis as typeof globalThis & { __labaAgentNotesByUser?: Map<string, UserNotes> };
+memory.__labaAgentNotesByUser ??= new Map();
 
 const timestamp = (now: () => Date) => now().toISOString();
 const dateParts = (date: Date, timeZone: string) =>
@@ -250,12 +251,19 @@ export function createWorkshopTools(options: WorkshopToolOptions) {
       inputSchema: notesSchema,
       execute: async ({ action, text }) => {
         const fetchedAt = timestamp(now);
-        const notes = memory.__labaAgentNotes!;
+        const userId = options.userId?.trim();
+        if (!userId) return { error: "Notatki są niedostępne bez zweryfikowanej sesji użytkownika.", fetchedAt };
+
+        let userNotes = memory.__labaAgentNotesByUser!.get(userId);
+        if (!userNotes) {
+          userNotes = { notes: [], nextId: 1 };
+          memory.__labaAgentNotesByUser!.set(userId, userNotes);
+        }
+        const { notes } = userNotes;
         if (action === "zapisz") {
           if (!text?.trim()) return { error: "Podaj treść notatki do zapisania.", fetchedAt };
           if (notes.length >= 100) return { error: "Osiągnięto limit 100 notatek w pamięci serwera.", fetchedAt };
-          const note: SavedNote = { id: memory.__labaAgentNextNoteId!, text: text.trim(), savedAt: fetchedAt };
-          memory.__labaAgentNextNoteId! += 1;
+          const note: SavedNote = { id: userNotes.nextId++, text: text.trim(), savedAt: fetchedAt };
           notes.push(note);
           return { message: "Notatka została zapisana w pamięci serwera.", note, fetchedAt };
         }
@@ -273,8 +281,8 @@ export function createWorkshopTools(options: WorkshopToolOptions) {
         environment: {
           OPENROUTER_API_KEY: options.environment.openrouterApiKey ? "tak" : "nie",
           OPENROUTER_MODEL: options.environment.openrouterModel ? "tak" : "nie",
-          CHAT_PASSWORD: options.environment.chatPassword ? "tak" : "nie",
-          SESSION_SECRET: options.environment.sessionSecret ? "tak" : "nie",
+          NEXT_PUBLIC_SUPABASE_URL: options.environment.supabaseUrl ? "tak" : "nie",
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: options.environment.supabasePublishableKey ? "tak" : "nie",
         },
         fetchedAt: timestamp(now),
       }),

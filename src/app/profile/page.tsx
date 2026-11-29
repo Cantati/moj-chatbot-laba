@@ -113,7 +113,7 @@ export default function ProfilePage() {
 
       {loading && <p className="status" role="status">Wczytuję profil…</p>}
       {error && <p className="error" role="alert">{error}</p>}
-      {!authenticated && !loading && <p><a href="/">Przejdź do logowania</a></p>}
+      {!authenticated && !loading && <p><a href="/login">Przejdź do logowania</a></p>}
       {notice && <p className="profile-notice" role="status">{notice}</p>}
 
       {authenticated && !loading && (

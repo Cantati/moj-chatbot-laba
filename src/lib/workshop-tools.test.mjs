@@ -5,7 +5,8 @@ import { createWorkshopTools, currentTimeInputSchema } from "./workshop-tools.ts
 const fixedNow = () => new Date("2026-11-23T11:15:00.000Z");
 const options = {
   modelId: "example/model",
-  environment: { openrouterApiKey: true, openrouterModel: true, chatPassword: false, sessionSecret: false },
+  userId: "unit-test-user",
+  environment: { openrouterApiKey: true, openrouterModel: true, supabaseUrl: false, supabasePublishableKey: false },
   now: fixedNow,
 };
 const execute = (tool) => tool.execute;
@@ -138,6 +139,59 @@ test("notatki save and return server-memory notes", async () => {
   assert.ok(listed.notes.some((note) => note.text === text));
 });
 
+test("notatki stay isolated by authenticated user and persist across tool instances in one process", async () => {
+  const userA = `notes-isolation-a-${Date.now()}`;
+  const userB = `notes-isolation-b-${Date.now()}`;
+  const toolsA = createWorkshopTools({ ...options, userId: userA });
+  const savedA = await execute(toolsA.notatki)({ action: "zapisz", text: "notatka-konta-A" }, {});
+  assert.equal(savedA.note.id, 1);
+
+  const toolsAAgain = createWorkshopTools({ ...options, userId: userA });
+  const listedA = await execute(toolsAAgain.notatki)({ action: "pokaz" }, {});
+  assert.deepEqual(listedA.notes.map((note) => note.text), ["notatka-konta-A"]);
+
+  const toolsB = createWorkshopTools({ ...options, userId: userB });
+  assert.deepEqual((await execute(toolsB.notatki)({ action: "pokaz" }, {})).notes, []);
+  const savedB = await execute(toolsB.notatki)({ action: "zapisz", text: "notatka-konta-B" }, {});
+  assert.equal(savedB.note.id, 1);
+  assert.deepEqual(
+    (await execute(toolsAAgain.notatki)({ action: "pokaz" }, {})).notes.map((note) => note.text),
+    ["notatka-konta-A"],
+  );
+});
+
+test("notatki require a user context and do not expose another user's list without one", async () => {
+  const userId = `notes-context-${Date.now()}`;
+  const userTools = createWorkshopTools({ ...options, userId });
+  await execute(userTools.notatki)({ action: "zapisz", text: "tylko-dla-uzytkownika" }, {});
+
+  const contextlessTools = createWorkshopTools({ ...options, userId: undefined });
+  const read = await execute(contextlessTools.notatki)({ action: "pokaz" }, {});
+  const write = await execute(contextlessTools.notatki)({ action: "zapisz", text: "bez-wlasciciela" }, {});
+  assert.match(read.error, /bez zweryfikowanej sesji/);
+  assert.match(write.error, /bez zweryfikowanej sesji/);
+  assert.deepEqual((await execute(userTools.notatki)({ action: "pokaz" }, {})).notes.map((note) => note.text), ["tylko-dla-uzytkownika"]);
+});
+
+test("the 100-note limit applies per user rather than across accounts", async () => {
+  const userA = `notes-limit-a-${Date.now()}`;
+  const userB = `notes-limit-b-${Date.now()}`;
+  const toolsA = createWorkshopTools({ ...options, userId: userA });
+  const toolsB = createWorkshopTools({ ...options, userId: userB });
+
+  for (let index = 0; index < 100; index += 1) {
+    const saved = await execute(toolsA.notatki)({ action: "zapisz", text: `notatka-${index}` }, {});
+    assert.equal(typeof saved.note?.id, "number");
+  }
+  const overLimit = await execute(toolsA.notatki)({ action: "zapisz", text: "ponad-limit" }, {});
+  assert.match(overLimit.error, /limit 100/);
+
+  const savedB = await execute(toolsB.notatki)({ action: "zapisz", text: "notatka-B" }, {});
+  assert.equal(savedB.note.id, 1);
+  assert.equal((await execute(toolsA.notatki)({ action: "pokaz" }, {})).notes.length, 100);
+  assert.equal((await execute(toolsB.notatki)({ action: "pokaz" }, {})).notes.length, 1);
+});
+
 test("diagnostyka reports model, tool list, step limit, and boolean-like env status only", async () => {
   const tools = createWorkshopTools(options);
   const result = await execute(tools.diagnostyka)({}, {});
@@ -146,7 +200,7 @@ test("diagnostyka reports model, tool list, step limit, and boolean-like env sta
   assert.ok(result.tools.includes("aktualnyCzas"));
   assert.ok(result.tools.includes("pogoda"));
   assert.deepEqual(result.environment, {
-    OPENROUTER_API_KEY: "tak", OPENROUTER_MODEL: "tak", CHAT_PASSWORD: "nie", SESSION_SECRET: "nie",
+    OPENROUTER_API_KEY: "tak", OPENROUTER_MODEL: "tak", NEXT_PUBLIC_SUPABASE_URL: "nie", NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "nie",
   });
   assert.equal(JSON.stringify(result).includes("secret"), false);
 });

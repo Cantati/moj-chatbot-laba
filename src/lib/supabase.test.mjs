@@ -1,10 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createConversationRepository, serializeMessageContent } from "./supabase.ts";
-import { requireActiveSession } from "./auth.ts";
 import { completeProfileInputFromLatestMessage, newConversationGreeting, profileInstructions, validateExplicitProfileFacts } from "./user-profile.ts";
 
-function makeMemorySupabase({ numericIds = true } = {}) {
+function makeMemorySupabase({ numericIds = true, userId = "user-a" } = {}) {
   const tables = { conversations: [], messages: [], user_profiles: [] };
   let nextId = 1;
   let nextTime = 1;
@@ -14,6 +13,7 @@ function makeMemorySupabase({ numericIds = true } = {}) {
       const rows = Array.isArray(query.values) ? query.values : [query.values];
       const inserted = rows.map((row) => ({
         ...row,
+        user_id: row.user_id ?? userId,
         id: numericIds ? nextId++ : `row-${nextId++}`,
         ...(numericIds && table === "messages" && typeof row.conversation_id === "string" && /^\d+$/.test(row.conversation_id)
           ? { conversation_id: Number.isSafeInteger(Number(row.conversation_id)) ? Number(row.conversation_id) : row.conversation_id }
@@ -66,9 +66,13 @@ function makeMemorySupabase({ numericIds = true } = {}) {
   };
 }
 
+function createTestRepository(client, userId = "user-a") {
+  return createConversationRepository(client, userId);
+}
+
 test("offline conversation repository writes user and completed assistant messages and restores them in order", async () => {
   const database = makeMemorySupabase();
-  const repository = createConversationRepository(database);
+  const repository = createTestRepository(database);
   const conversation = await repository.createConversation();
 
   await repository.saveMessage(conversation.id, "user", {
@@ -100,27 +104,28 @@ test("image and generated-image content is reduced to short markers without base
 });
 
 test("loading with no stored conversations returns an empty result", async () => {
-  const repository = createConversationRepository(makeMemorySupabase());
+  const repository = createTestRepository(makeMemorySupabase());
   assert.deepEqual(await repository.loadLatestConversation(), { conversation: null, messages: [] });
 });
 
 test("conversation creation normalizes an automatically generated numeric int8 id", async () => {
-  const repository = createConversationRepository(makeMemorySupabase({ numericIds: true }));
+  const repository = createTestRepository(makeMemorySupabase({ numericIds: true }));
   assert.deepEqual(await repository.createConversation(), { id: "1" });
 });
 
 test("latest conversation and message rows with numeric int8 ids are restored as text ids", async () => {
   const database = makeMemorySupabase({ numericIds: true });
-  database.tables.conversations.push({ id: 23, title: "Rozmowa", created_at: "2026-01-01T00:00:02.000Z" });
+  database.tables.conversations.push({ id: 23, user_id: "user-a", title: "Rozmowa", created_at: "2026-01-01T00:00:02.000Z" });
   database.tables.messages.push({
     id: 51,
+    user_id: "user-a",
     conversation_id: 23,
     role: "assistant",
     content: "Odpowiedź",
     created_at: "2026-01-01T00:00:03.000Z",
   });
 
-  const restored = await createConversationRepository(database).loadLatestConversation();
+  const restored = await createTestRepository(database).loadLatestConversation();
   assert.deepEqual(restored.conversation, { id: "23" });
   assert.equal(restored.messages[0].id, "51");
   assert.equal(restored.messages[0].parts[0].text, "Odpowiedź");
@@ -128,7 +133,7 @@ test("latest conversation and message rows with numeric int8 ids are restored as
 
 test("messages linked to a numeric int8 conversation can be saved and read back", async () => {
   const database = makeMemorySupabase({ numericIds: true });
-  const repository = createConversationRepository(database);
+  const repository = createTestRepository(database);
   const conversation = await repository.createConversation();
   await repository.saveMessage(conversation.id, "user", { parts: [{ type: "text", text: "Pytanie" }] });
   await repository.saveMessage(conversation.id, "assistant", { parts: [{ type: "text", text: "Odpowiedź" }] });
@@ -143,7 +148,7 @@ test("messages linked to a numeric int8 conversation can be saved and read back"
 
 test("invalid conversation identifiers are rejected before a message insert", async () => {
   const database = makeMemorySupabase({ numericIds: true });
-  const repository = createConversationRepository(database);
+  const repository = createTestRepository(database);
 
   await assert.rejects(
     repository.saveMessage("12.5", "user", { parts: [{ type: "text", text: "Pytanie" }] }),
@@ -162,15 +167,16 @@ test("invalid conversation identifiers are rejected before a message insert", as
 
 test("large int8 decimal strings remain exact instead of passing through JavaScript number", async () => {
   const database = makeMemorySupabase();
-  const repository = createConversationRepository(database);
+  const repository = createTestRepository(database);
   const largeId = "9007199254740993";
+  database.tables.conversations.push({ id: largeId, user_id: "user-a", title: "Rozmowa", created_at: "2026-01-01T00:00:01.000Z" });
   await repository.saveMessage(largeId, "user", { parts: [{ type: "text", text: "Pytanie" }] });
   assert.equal(database.tables.messages[0].conversation_id, largeId);
 });
 
 test("history is newest first, counts messages, and selects only the requested conversation in message order", async () => {
   const database = makeMemorySupabase({ numericIds: true });
-  const repository = createConversationRepository(database);
+  const repository = createTestRepository(database);
   const older = await repository.createConversation();
   await repository.saveMessage(older.id, "user", { parts: [{ type: "text", text: "Starsze pytanie" }] });
   await repository.saveMessage(older.id, "assistant", { parts: [{ type: "text", text: "Starsza odpowiedź" }] });
@@ -199,10 +205,19 @@ test("history is newest first, counts messages, and selects only the requested c
   ]);
 });
 
-test("the profile API session guard rejects missing sessions with HTTP 401 before database access", () => {
-  const response = requireActiveSession(null);
-  assert.ok(response);
-  assert.equal(response.status, 401);
+test("RLS-scoped repository hides another user's conversations and refuses writes to their IDs", async () => {
+  const database = makeMemorySupabase();
+  database.tables.conversations.push({ id: 90, user_id: "user-b", title: "Prywatna rozmowa", created_at: "2026-01-01T00:00:02.000Z" });
+  database.tables.messages.push({ id: 91, user_id: "user-b", conversation_id: 90, role: "user", content: "Prywatna treść", created_at: "2026-01-01T00:00:03.000Z" });
+  const repository = createTestRepository(database, "user-a");
+
+  assert.deepEqual(await repository.listConversations(), []);
+  assert.equal(await repository.loadConversation("90"), null);
+  await assert.rejects(
+    repository.saveMessage("90", "user", { parts: [{ type: "text", text: "Nie powinno się zapisać" }] }),
+    (error) => error.code === "conversation_not_found",
+  );
+  assert.equal(database.tables.messages.length, 1);
 });
 
 test("a new conversation greeting uses the profile name or asks how to address the user", () => {
@@ -213,7 +228,7 @@ test("a new conversation greeting uses the profile name or asks how to address t
 
 test("profile management updates the existing row, removes one preference, and clears profile values", async () => {
   const database = makeMemorySupabase();
-  const repository = createConversationRepository(database);
+  const repository = createTestRepository(database);
   const created = await repository.saveUserProfile({
     name: "Ada",
     city: "Toruń",
@@ -238,9 +253,25 @@ test("profile management updates the existing row, removes one preference, and c
   assert.deepEqual(cleared.preferences, {});
 });
 
+test("empty user profile ignores legacy global Ada row and starts empty without an error", async () => {
+  const database = makeMemorySupabase();
+  database.tables.user_profiles.push({ id: 9, user_id: null, name: "Ada", preferences: { city: "Kraków" } });
+  database.tables.user_profiles.push({ id: 10, user_id: "user-b", name: "Bartek", preferences: { city: "Gdynia" } });
+  const repository = createTestRepository(database, "user-a");
+
+  assert.equal(await repository.getUserProfile(), null);
+  assert.match(profileInstructions(await repository.getUserProfile()), /Pamięć użytkownika/);
+  assert.doesNotMatch(profileInstructions(await repository.getUserProfile()), /Ada|Kraków/);
+  const ownProfile = await repository.saveUserProfile({ name: "Ewa" });
+  assert.equal(ownProfile.name, "Ewa");
+  assert.equal(database.tables.user_profiles[0].user_id, null);
+  assert.equal(database.tables.user_profiles[1].name, "Bartek");
+  assert.equal(database.tables.user_profiles[2].user_id, "user-a");
+});
+
 test("profile memory saves explicit facts, merges updates into one row, and is available in a new conversation", async () => {
   const database = makeMemorySupabase();
-  const repository = createConversationRepository(database);
+  const repository = createTestRepository(database);
   const userMessage = "Mam na imię Ada, mieszkam w Toruniu, a moim ulubionym jedzeniem jest pizza.";
   const userMessages = [userMessage];
   const initial = validateExplicitProfileFacts({
@@ -259,7 +290,7 @@ test("profile memory saves explicit facts, merges updates into one row, and is a
   await repository.saveUserProfile(update.facts);
 
   assert.equal(database.tables.user_profiles.length, 1);
-  const profile = await createConversationRepository(database).getUserProfile();
+  const profile = await createTestRepository(database).getUserProfile();
   assert.deepEqual(profile, {
     id: "1",
     name: "Ada",
@@ -271,7 +302,7 @@ test("profile memory saves explicit facts, merges updates into one row, and is a
   });
 
   await repository.createConversation();
-  const profileInNewConversation = await createConversationRepository(database).getUserProfile();
+  const profileInNewConversation = await createTestRepository(database).getUserProfile();
   const instructions = profileInstructions(profileInNewConversation);
   assert.match(instructions, /"name":"Ada"/);
   assert.match(instructions, /"city":"Toruniu"/);
@@ -281,7 +312,7 @@ test("profile memory saves explicit facts, merges updates into one row, and is a
 
 test("profile tool fills omitted direct facts from the latest message before saving", async () => {
   const database = makeMemorySupabase();
-  const repository = createConversationRepository(database);
+  const repository = createTestRepository(database);
   const message = "Mam na imię Ada, mieszkam w Toruniu, a moim ulubionym jedzeniem jest pizza.";
   const modelInput = {
     name: { value: "Ada", evidence: "Mam na imię Ada" },

@@ -83,9 +83,10 @@ type AnalysisResult = {
 export default function Home() {
   const [authenticated, setAuthenticated] = useState(false);
   const [checkingSession, setCheckingSession] = useState(true);
-  const [password, setPassword] = useState("");
+  const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [userName, setUserName] = useState<string | null>(null);
+  const [userAvatarUrl, setUserAvatarUrl] = useState<string | null>(null);
   const [authError, setAuthError] = useState("");
-  const [authPending, setAuthPending] = useState(false);
   const [input, setInput] = useState("");
   const [selectedImage, setSelectedImage] = useState<FileUIPart | null>(null);
   const [imageError, setImageError] = useState("");
@@ -115,8 +116,13 @@ export default function Home() {
     let active = true;
     fetch("/api/auth/session", { cache: "no-store" })
       .then(async (response) => (response.ok ? response.json() : { authenticated: false }))
-      .then((data: { authenticated?: boolean }) => {
-        if (active) setAuthenticated(data.authenticated === true);
+      .then((data: { authenticated?: boolean; email?: string | null; name?: string | null; avatarUrl?: string | null }) => {
+        if (active) {
+          setAuthenticated(data.authenticated === true);
+          setUserEmail(data.email ?? null);
+          setUserName(data.name ?? null);
+          setUserAvatarUrl(data.avatarUrl ?? null);
+        }
       })
       .catch(() => {
         if (active) setAuthError("Nie udało się sprawdzić sesji. Odśwież stronę.");
@@ -183,32 +189,6 @@ export default function Home() {
     return () => { active = false; };
   }, [authenticated, setMessages]);
 
-  async function handleLogin(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!password || authPending) return;
-
-    setAuthPending(true);
-    setAuthError("");
-    try {
-      const response = await fetch("/api/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password }),
-      });
-      const data = (await response.json()) as { error?: string };
-      if (!response.ok) {
-        setAuthError(data.error ?? "Nie udało się zalogować.");
-        return;
-      }
-      setPassword("");
-      setAuthenticated(true);
-    } catch {
-      setAuthError("Nie udało się połączyć z serwerem. Spróbuj ponownie.");
-    } finally {
-      setAuthPending(false);
-    }
-  }
-
   async function handleLogout() {
     stop();
     analysisController.current?.abort();
@@ -227,7 +207,11 @@ export default function Home() {
     clearError();
     setInput("");
     setAuthenticated(false);
+    setUserEmail(null);
+    setUserName(null);
+    setUserAvatarUrl(null);
     setAuthError("");
+    window.location.assign("/login");
   }
 
   async function handleNewConversation() {
@@ -361,30 +345,17 @@ export default function Home() {
       {checkingSession ? (
         <p className="status" role="status">Sprawdzam sesję…</p>
       ) : !authenticated ? (
-        <>
-          <h1>Wpisz hasło</h1>
-          <form className="auth-form" onSubmit={handleLogin}>
-            <label className="sr-only" htmlFor="password">Hasło</label>
-            <input
-              id="password"
-              name="password"
-              type="password"
-              autoComplete="current-password"
-              placeholder="Hasło warsztatowe"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              disabled={authPending}
-            />
-            <button type="submit" disabled={!password || authPending}>
-              {authPending ? "Sprawdzam…" : "Wejdź"}
-            </button>
-          </form>
-          {authError && <p className="error" role="alert">{authError}</p>}
-        </>
+        <p className="status" role="status">Przekierowuję do logowania…</p>
       ) : (
         <>
           <header className="chat-header">
             <h1>Mój chatbot</h1>
+            {userEmail && (
+              <span className="signed-in-user">
+                {userAvatarUrl && <img className="signed-in-avatar" src={userAvatarUrl} alt="" aria-hidden="true" />}
+                <span>{userName || userEmail}</span>
+              </span>
+            )}
             <a className="dashboard-link" href="/dashboard">Asystent podróży</a>
             <a className="dashboard-link" href="/history">Historia</a>
             <a className="dashboard-link" href="/profile">Profil</a>
@@ -393,7 +364,7 @@ export default function Home() {
               disabled={!authenticated || conversationLoading || isWaiting}>
               Nowa rozmowa
             </button>
-            <button className="logout-button" type="button" onClick={handleLogout}>Wyjdź</button>
+            <button className="logout-button" type="button" onClick={handleLogout}>Wyloguj</button>
           </header>
           {authError && <p className="error" role="alert">{authError}</p>}
           {conversationError && <p className="error" role="alert">{conversationError}</p>}
