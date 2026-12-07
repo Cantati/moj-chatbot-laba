@@ -198,3 +198,72 @@ button:disabled, input:disabled { opacity: 0.6; cursor: not-allowed; }
   white-space: nowrap;
   border: 0;
 }
+
+.mission-page { width: min(100% - 32px, 920px); margin: 32px auto; }
+.mission-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+.mission-header h1 { margin: 12px 0 0; }
+.triage-form { display: grid; gap: 12px; margin: 20px 0; }
+.triage-form textarea { min-height: 280px; resize: vertical; font: inherit; line-height: 1.5; }
+.triage-results { display: grid; gap: 16px; margin-top: 24px; }
+.triage-card { display: grid; gap: 12px; padding: 20px; border: 1px solid #d5dbe7; border-radius: 12px; background: #fff; }
+.triage-card h2 { margin: 0; }
+.triage-card dl { display: grid; grid-template-columns: minmax(150px, 0.35fr) 1fr; gap: 8px 16px; margin: 0; }
+.triage-card dt { font-weight: 600; }
+.triage-card dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.triage-card .triage-draft { padding: 12px; background: #f5f7fb; border-radius: 8px; }
+.triage-copy-button { width: fit-content; min-height: 40px; padding: 8px 14px; color: #fff; background: #2348a8; font-size: 14px; }
+.triage-copy-button:hover { background: #173982; }
+.triage-copy-button:focus-visible { outline: 3px solid #172033; outline-offset: 2px; }
+@media (max-width: 600px) { .triage-card dl { grid-template-columns: 1fr; gap: 4px; } .triage-card dd { margin-bottom: 10px; } }
+
+.missions-page { width: min(100% - 32px, 920px); margin: 32px auto; }
+.missions-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+.mission-registry { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin: 22px 0; }
+.mission-tile { padding: 16px; border: 1px solid #d5dbe7; border-radius: 10px; background: #fff; }
+.mission-tile h2 { margin: 0 0 8px; font-size: 18px; }
+.mission-tile p { margin: 0; color: #58647a; }
+.report-form { display: grid; gap: 10px; max-width: 620px; margin: 24px 0; }
+.report-form input { width: 100%; }
+.report-form button { min-height: 42px; }
+.report-results { display: grid; gap: 14px; margin-top: 24px; }
+.report-section { padding: 16px 18px; border: 1px solid #d5dbe7; border-radius: 10px; background: #fff; }
+.report-section h2 { margin: 0 0 10px; font-size: 18px; }
+.report-section p { margin: 0; white-space: pre-wrap; }
+.report-section ul { margin: 0; padding-left: 22px; }
+.report-section li + li { margin-top: 7px; }
+.report-sources { overflow-wrap: anywhere; }
+.comparison-form { display: grid; gap: 10px; max-width: 720px; margin: 32px 0; padding-top: 20px; border-top: 1px solid #d5dbe7; }
+.comparison-form h2 { margin: 0 0 4px; }
+.comparison-form label { font-weight: 600; }
+.comparison-form input { width: 100%; }
+.comparison-form button { min-height: 42px; }
+.comparison-table-wrap { overflow-x: auto; margin: 18px 0; }
+.comparison-table { width: 100%; min-width: 640px; border-collapse: collapse; background: #fff; }
+.comparison-table th, .comparison-table td { padding: 12px; border: 1px solid #d5dbe7; text-align: left; vertical-align: top; }
+.comparison-table th { background: #f0f3f9; }
+.comparison-cell-sources { margin: 8px 0 0; padding-left: 18px; font-size: 13px; }
+.comparison-recommendation { display: grid; gap: 8px; padding: 16px 18px; border: 1px solid #d5dbe7; border-radius: 10px; background: #fff; }
+.comparison-recommendation p { margin: 0; }
+.meeting-contract { max-width: 760px; margin: 20px 0; padding: 14px 16px; border: 1px solid #d5dbe7; border-radius: 10px; background: #fff; }
+.meeting-contract summary { font-weight: 700; cursor: pointer; }
+.meeting-contract dl { display: grid; grid-template-columns: minmax(100px, 0.25fr) 1fr; gap: 8px 14px; margin: 14px 0 0; }
+.meeting-contract dt { font-weight: 600; }
+.meeting-contract dd { margin: 0; }
+.meeting-form { display: grid; gap: 10px; max-width: 760px; margin: 24px 0; }
+.meeting-form label { font-weight: 600; }
+.meeting-form textarea { min-height: 260px; resize: vertical; font: inherit; line-height: 1.5; }
+.meeting-form button { min-height: 42px; }
+.meeting-report { display: grid; gap: 14px; margin-top: 24px; }
+.meeting-report-section { padding: 16px 18px; border: 1px solid #d5dbe7; border-radius: 10px; background: #fff; }
+.meeting-report-section h3 { margin: 0 0 10px; font-size: 18px; }
+.meeting-report-section p { margin: 0; white-space: pre-wrap; }
+.meeting-report-section li + li { margin-top: 8px; }
+.meeting-evidence { display: block; margin-top: 5px; color: #58647a; font-size: 13px; }
+.meeting-action-table-wrap { overflow-x: auto; }
+.meeting-action-table { width: 100%; min-width: 640px; border-collapse: collapse; }
+.meeting-action-table th, .meeting-action-table td { padding: 10px; border: 1px solid #d5dbe7; text-align: left; vertical-align: top; }
+.meeting-action-table th { background: #f0f3f9; }
+.meeting-copy-button { width: fit-content; min-height: 40px; padding: 8px 14px; color: #fff; background: #2348a8; font-size: 14px; }
+.meeting-copy-button:hover { background: #173982; }
+.meeting-copy-button:focus-visible { outline: 3px solid #172033; outline-offset: 2px; }
+@media (max-width: 600px) { .meeting-contract dl { grid-template-columns: 1fr; gap: 4px; } .meeting-contract dd { margin-bottom: 8px; } }
