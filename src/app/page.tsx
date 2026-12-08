@@ -362,6 +362,7 @@ export default function Home() {
             <a className="dashboard-link" href="/upload">Baza wiedzy</a>
             <a className="dashboard-link" href="/email-triage">Triage</a>
             <a className="dashboard-link" href="/misje">Misje</a>
+            <a className="dashboard-link" href="/briefings">Briefingi</a>
             <button className="new-conversation-button" type="button" onClick={() => void handleNewConversation()}
               disabled={!authenticated || conversationLoading || isWaiting}>
               Nowa rozmowa

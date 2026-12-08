@@ -1,7 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-const protectedPages = new Set(["/", "/dashboard", "/history", "/profile", "/upload", "/email-triage", "/misje"]);
+const protectedPages = new Set(["/", "/dashboard", "/history", "/profile", "/upload", "/email-triage", "/misje", "/briefings"]);
 
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;

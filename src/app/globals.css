@@ -200,6 +200,17 @@ button:disabled, input:disabled { opacity: 0.6; cursor: not-allowed; }
 }
 
 .mission-page { width: min(100% - 32px, 920px); margin: 32px auto; }
+.briefings-page { width: min(100% - 32px, 920px); margin: 32px auto; }
+.briefings-list { display: grid; gap: 16px; }
+.briefing-card { padding: 20px; border: 1px solid #d5dbe7; border-radius: 12px; background: #fff; }
+.briefing-card-header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px 18px; margin-bottom: 14px; }
+.briefing-card-header h2 { margin: 0 auto 0 0; font-size: 18px; }
+.briefing-card details summary { cursor: pointer; color: #2348a8; font-weight: 600; }
+.briefing-content { margin-top: 12px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; }
+.briefing-sources { margin-top: 16px; }
+.briefing-sources h3 { margin-bottom: 8px; font-size: 16px; }
+.briefing-sources ul { display: grid; gap: 8px; padding-left: 22px; }
+.briefing-sources a { color: #2348a8; overflow-wrap: anywhere; }
 .mission-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
 .mission-header h1 { margin: 12px 0 0; }
 .triage-form { display: grid; gap: 12px; margin: 20px 0; }
